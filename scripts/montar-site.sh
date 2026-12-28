@@ -10,11 +10,11 @@ done
 grep -q "campo.js" www/index.html
 # versão do APK da localização (segundo plano) e da rede (sem CORS)
 cp nativo/localizar.js www/localizar.js
-cp nativo/rede.js www/rede.js
+cp nativo/rede.js www/rede.js; cp nativo/atualizar.js www/atualizar.js
 # sem service worker: os arquivos já vêm dentro do APK e uma cópia velha não pode sobrar
 grep -q "if ('serviceWorker' in navigator) {" www/campo.js
 sed -i "s/if ('serviceWorker' in navigator) {/if (false) {/" www/campo.js
-sed -i 's#<script type="module" src="/campo.js"></script>#<script src="/rede.js"></script><script type="module" src="/campo.js"></script>#' www/index.html
+sed -i 's#<script type="module" src="/campo.js"></script>#<script src="/rede.js"></script><script src="/atualizar.js"></script><script type="module" src="/campo.js"></script>#' www/index.html
 grep -q 'src="/rede.js"' www/index.html
 cp www-extra/erro.html www/erro.html
 echo "site embutido: $(ls www | wc -l) itens"

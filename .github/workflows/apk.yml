@@ -19,10 +19,21 @@ jobs:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
       - name: Embutir o app de campo
-        run: ./scripts/montar-site.sh
-      - run: npx cap sync android
-      - name: Criar chave de assinatura
         run: |
+          echo "ELO_VERSAO=${{ github.run_number }}" >> "$GITHUB_ENV"
+          ./scripts/montar-site.sh
+          echo '{"n":${{ github.run_number }}}' > www/versao.json
+      - run: npx cap sync android
+      - name: Chave de assinatura
+        env:
+          KS: ${{ secrets.ELO_KEYSTORE_B64 }}
+          KSP: ${{ secrets.ELO_KEYSTORE_PASS }}
+        run: |
+          if [ -n "$KS" ] && [ -n "$KSP" ]; then
+            echo "$KS" | base64 -d > android/elo-release.jks
+            echo "ELO_KS_PASS=$KSP" >> "$GITHUB_ENV"
+            exit 0
+          fi
           echo "ELO_KS_PASS=android" >> "$GITHUB_ENV"
           keytool -genkeypair -keystore android/elo-release.jks -storepass android -keypass android -alias elo -keyalg RSA -keysize 2048 -validity 12000 -dname "CN=Elo Cadastros"
       - name: Compilar
@@ -41,4 +52,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete apk-atual --yes --cleanup-tag || true
-          gh release create apk-atual Elo-Cadastros.apk --title "Elo Cadastros (APK)" --notes "APK do app de campo, assinado."
+          gh release create apk-atual Elo-Cadastros.apk --title "Elo Cadastros v${{ github.run_number }}" --notes "APK do app de campo, assinado."
