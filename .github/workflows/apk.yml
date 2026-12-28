@@ -1,0 +1,42 @@
+name: Gerar APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npx cap sync android
+      - name: Criar chave de assinatura
+        run: |
+          echo "ELO_KS_PASS=android" >> "$GITHUB_ENV"
+          keytool -genkeypair -keystore android/elo-release.jks -storepass android -keypass android -alias elo -keyalg RSA -keysize 2048 -validity 12000 -dname "CN=Elo Cadastros"
+      - name: Compilar
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+      - name: Nomear o APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk Elo-Cadastros.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Elo-Cadastros-apk
+          path: Elo-Cadastros.apk
+      - name: Publicar no Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-atual --yes --cleanup-tag || true
+          gh release create apk-atual Elo-Cadastros.apk --title "Elo Cadastros (APK)" --notes "APK do app de campo, assinado."

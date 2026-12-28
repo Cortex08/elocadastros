@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Elo Cadastros</string>
+    <string name="title_activity_main">Elo Cadastros</string>
+    <string name="package_name">br.com.elocadastros.campo</string>
+    <string name="custom_url_scheme">br.com.elocadastros.campo</string>
+</resources>

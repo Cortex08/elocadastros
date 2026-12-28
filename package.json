@@ -1,0 +1,1 @@
+{"name":"elo-cadastros","version":"1.0.0","private":true,"dependencies":{"@capacitor/android":"7.4.3","@capacitor/core":"7.4.3","@capacitor/geolocation":"7.1.5"},"devDependencies":{"@capacitor/cli":"7.4.3"}}
