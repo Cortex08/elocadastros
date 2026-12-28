@@ -18,6 +18,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
+      - name: Embutir o app de campo
+        run: ./scripts/montar-site.sh
       - run: npx cap sync android
       - name: Criar chave de assinatura
         run: |
