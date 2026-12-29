@@ -7,7 +7,7 @@ const TEXTO_APP = 'Este celular é da empresa. Enquanto você estiver com a cont
 const TEXTO = 'O controlador e o admin veem no mapa onde você está enquanto o app está aberto na tela.\nFica só a sua última posição, sem o caminho percorrido. Ela é apagada quando você sai da conta ou depois de 24 horas.';
 const metros = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lng - b.lng) * 111320 * Math.cos(a.lat * Math.PI / 180));
 export function criarLocalizador(api, { usuario, ler, gravar, mudou }) {
-  let vigia = null, obs = null, g = null, em = 0, enviado = null, quando = 0, indo = false, estado = 'desligada', tela = null, parou = '';
+  let vigia = null, obs = null, web = null, motivo = '', tentou = 0, g = null, em = 0, enviado = null, quando = 0, indo = false, estado = 'desligada', tela = null, parou = '';
   const chave = () => 'loc.' + usuario()?.id, quer = () => ler(chave());
   const mudar = (e) => { estado = e; tela?.mover(e === 'desligada' || e === 'bloqueada' ? null : g); mudou(); };
   const dizer = (e) => { if (parou === e) return; parou = e; api.enviar('POST', 'posicao', { estado: e }).catch(() => { parou = ''; }); };
@@ -18,16 +18,18 @@ export function criarLocalizador(api, { usuario, ler, gravar, mudou }) {
   }
   const chegou = (p) => { if (vigia == null) return; g = { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy }; em = Date.now(); mudar('ligada'); enviar(); };
   const falhou = (e) => { if (vigia == null) return; if (e.code === 1 || e.code === 'NOT_AUTHORIZED') { soltar(); mudar('bloqueada'); dizer('bloqueada'); } else if (estado !== 'ligada') mudar('procurando'); };
-  const soltar = () => { if (NATIVO) { const i = vigia; vigia = null; if (i != null && i !== 'novo') BG.removeWatcher({ id: i }).catch(() => {}); if (i === 'novo') obs = 'parar'; return; } if (vigia != null) navigator.geolocation.clearWatch(vigia); vigia = null; };
+  const soltar = () => { if (NATIVO) { if (web != null) { navigator.geolocation.clearWatch(web); web = null; } const i = vigia; vigia = null; if (i != null && i !== 'novo') BG.removeWatcher({ id: i }).catch(() => {}); if (i === 'novo') obs = 'parar'; return; } if (vigia != null) navigator.geolocation.clearWatch(vigia); vigia = null; };
   function comecar() {
     if (!usuario() || quer() !== 'sim' || vigia != null || (document.hidden && !NATIVO)) return;
     if (NATIVO) { // serviço do Android: continua com a tela apagada e o app fechado na bolinha
       if (estado !== 'ligada') mudar('procurando');
       vigia = 'novo'; obs = null;
+      const ligarWeb = () => { if (web == null && navigator.geolocation && !document.hidden) web = navigator.geolocation.watchPosition(chegou, () => {}, { enableHighAccuracy: true, maximumAge: 10000 }); };
+      ligarWeb(); // reforço: com o app na tela, o navegador do app também informa a posição
       BG.addWatcher({ backgroundTitle: 'Elo Cadastros', backgroundMessage: 'Localização de trabalho ligada', requestPermissions: true, stale: false, distanceFilter: 15 },
-        (l, e) => { if (e) return falhou(e); if (l) chegou({ coords: { latitude: l.latitude, longitude: l.longitude, accuracy: l.accuracy } }); })
+        (l, e) => { if (e) { motivo = String(e.code || e.message || '').slice(0, 40); return falhou(e); } if (l) chegou({ coords: { latitude: l.latitude, longitude: l.longitude, accuracy: l.accuracy } }); })
         .then((id) => { if (obs === 'parar' || vigia !== 'novo') { BG.removeWatcher({ id }).catch(() => {}); obs = null; } else vigia = id; })
-        .catch(() => { if (vigia === 'novo') vigia = null; mudar('bloqueada'); });
+        .catch((e) => { motivo = String((e && (e.code || e.message)) || '').slice(0, 40); const r = vigia === 'novo' && /not running/i.test(motivo) && tentou++ < 6; if (vigia === 'novo') vigia = null; if (r) { setTimeout(comecar, 2000); mudar('procurando'); } else if (e && e.code === 'NOT_AUTHORIZED') mudar('bloqueada'); else mudar('procurando'); });
       return;
     }
     if (!navigator.geolocation) return mudar('bloqueada');
@@ -37,6 +39,7 @@ export function criarLocalizador(api, { usuario, ler, gravar, mudou }) {
   const parar = () => { soltar(); g = enviado = null; quando = 0; parou = ''; estado = 'desligada'; };
   const escolher = (sim) => { gravar(chave(), sim ? 'sim' : 'nao'); if (sim) { parou = ''; estado = 'desligada'; comecar(); } else { parar(); mudar('desligada'); dizer('desligada'); avisar('Localização desligada'); } };
   if (!NATIVO) document.addEventListener('visibilitychange', () => { if (document.hidden) soltar(); else comecar(); });
+  else document.addEventListener('visibilitychange', () => { if (document.hidden) { if (web != null) { navigator.geolocation.clearWatch(web); web = null; } } else if (vigia != null && web == null && navigator.geolocation) web = navigator.geolocation.watchPosition(chegou, () => {}, { enableHighAccuracy: true, maximumAge: 10000 }); });
   // Quem está parado não gera posição nova: recomeça a leitura de vez em quando, para o painel saber que continua ali
   setInterval(() => { if (NATIVO) { if (vigia != null) enviar(); } else if (vigia != null && Date.now() - em > 40000) { soltar(); comecar(); } else if (vigia != null) enviar(); }, 15000);
   const frase = () => ({ ligada: 'Localização ligada', procurando: 'Buscando localização…', bloqueada: 'Localização bloqueada', desligada: 'Localização desligada' })[estado];
@@ -53,7 +56,7 @@ export function criarLocalizador(api, { usuario, ler, gravar, mudou }) {
     botao: () => `<button type="button" class="aovivo" data-a="ondeEstou"><i class="ponto ${estado === 'ligada' ? 'vivo-on' : estado === 'desligada' ? '' : 'visto'}"></i>${frase()}</button>`,
     abrir() {
       tela = mapaCheio('Sua localização', g, { sigla: iniciais(usuario().nome), classe: 'on',
-        vazio: () => (estado === 'bloqueada' ? 'O celular não deixou usar a localização. Libere nas permissões do navegador para este site e toque em Ligar.' : estado === 'procurando' ? 'Buscando onde você está…' : 'A localização está desligada. O painel não vê onde você está.'),
+        vazio: () => (estado === 'bloqueada' ? (NATIVO ? 'O Android não liberou a localização para o app. Toque em Abrir configurações, escolha Permissões, Localização e Permitir o tempo todo.' : 'O celular não deixou usar a localização. Libere nas permissões do navegador para este site e toque em Ligar.') : estado === 'procurando' ? 'Buscando onde você está…' + (motivo ? ' (' + motivo + ')' : '') + (NATIVO ? ' Se demorar, vá para um lugar aberto e confira se a localização do celular está ligada.' : '') : 'A localização está desligada. O painel não vê onde você está.'),
         pe: () => `<p>${(NATIVO ? TEXTO_APP : TEXTO).split('\n').join(' ')}</p>${NATIVO ? (estado === 'ligada' ? '' : '<button type="button" class="btn" data-m="cfg">Abrir configurações do app</button>') : estado === 'ligada' || estado === 'procurando' ? '<button type="button" class="btn sec" data-m="nao">Desligar</button>' : '<button type="button" class="btn" data-m="sim">Ligar</button>'}`,
         aoTocar: (b) => { if (b === 'cfg') BG.openSettings().catch(() => {}); else escolher(b === 'sim'); } });
     },
