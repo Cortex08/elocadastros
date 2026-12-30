@@ -1,4 +1,4 @@
-import { mostrar, esc, chip, bt, topo, alerta, dia, grupo, detalhes, conferir, avisar, criarApi, telaEntrada, entrar, ligar, ligarVoltar, camada, segurar, manter, confirmar, opcoes, perguntar, trocarSenha, juntar, motivo as faixaMotivo, pendente, focarCampo, caber, partes, etapaDo, faixa, abrirTermo, aplicar, guardarLocais, abrirLocal, escolherLocal, ehLocal, escolha, NOMES, CARGOS, SITUACAO, ETAPAS } from './comum.js';
+import { mostrar, esc, chip, bt, topo, alerta, dia, grupo, detalhes, conferir, avisar, criarApi, telaEntrada, entrar, ligar, ligarVoltar, camada, segurar, manter, confirmar, opcoes, perguntar, trocarSenha, juntar, motivo as faixaMotivo, pendente, focarCampo, caber, partes, etapaDo, faixa, abrirTermo, aplicar, mascaraData, guardarLocais, abrirLocal, escolherLocal, ehLocal, escolha, NOMES, CARGOS, SITUACAO, ETAPAS } from './comum.js';
 import { planilha } from './planilha.js';
 import { vivo, mapaDoImovel } from './mapa.js';
 import * as G from './grade.js';
@@ -12,7 +12,7 @@ let aba = '', C = null, F = null, devolvendo = false, motivo = '', erro = '', pr
 const estreito = matchMedia('(max-width:800px)'), medio = matchMedia('(max-width:1180px)'), cartoes = () => estreito.matches || (aba === 'equipe' && medio.matches);
 const admin = () => S?.usuario.cargo === 'admin';
 const novoP = () => { const v = G.vistaPadrao(); return { contrato: null, linhas: [], tabelas: [], aberta: '', v, base: G.assinatura(v), mostrar: 200, vis: [], pronto: false }; };
-let P = novoP(), relogioG, caboG = '';
+let P = novoP(), relogioG, caboG = '', cel = null; // cel: a célula da planilha que está sendo editada
 const abas = () => [['inicio', 'Início'], ['consulta', 'Cadastros'], ['planilha', 'Planilhas'], ['mapa', 'Mapa', 1], ['locais', 'Locais', 1], ...(admin() ? [['equipe', 'Equipe', 1]] : []), ['perfil', 'Perfil']];
 // Se a sessão acabar no meio de um trabalho, ele volta quando a mesma pessoa entrar de novo
 const limpar = () => { C = F = base = null; sujo = devolvendo = false; motivo = erro = ''; };
@@ -88,10 +88,10 @@ function preencherGrade(soCorpo) {
   g('g-corpo').innerHTML = P.pronto ? G.corpo(vis, v.cols, P.mostrar, P.linhas.length ? 'Nenhum cadastro com esses filtros.' : 'Este contrato ainda não tem cadastros.') : `<tr><td colspan="${v.cols.length}" class="g-vazio">Carregando…</td></tr>`;
   g('g-pe').innerHTML = G.pe(c, v.cols);
   const salva = P.tabelas.find((t) => t.id === P.aberta), mudou = mudouGrade();
-  g('g-acoes').innerHTML = `${falha ? alerta(falha) : ''}<span class="cresce muted">${salva ? `Tabela “${esc(salva.nome)}”${mudou ? ' · tem mudanças sem salvar' : ''}` : mudou ? 'Mudanças sem salvar' : ''}</span>${G.temFiltro(v.f) ? bt('limparFiltros', 'Limpar filtros', 'sec') : ''}${salva ? (mudou ? bt('salvarTabela', 'Salvar alterações') : '') + bt('renomearTabela', 'Renomear', 'sec') + bt('excluirTabela', 'Excluir tabela', 'sec') : mudou ? bt('novaTabela', 'Salvar como tabela') : ''}${admin() ? bt('exportarGrade', 'Exportar Excel', 'sec') : ''}${bt('recarregar', 'Atualizar', 'sec')}`;
+  g('g-acoes').innerHTML = `${falha ? alerta(falha) : ''}<span class="cresce muted">${salva ? `Tabela “${esc(salva.nome)}”${mudou ? ' · tem mudanças sem salvar' : ''}` : mudou ? 'Mudanças sem salvar' : 'Dois cliques numa célula para editar'}</span>${G.temFiltro(v.f) ? bt('limparFiltros', 'Limpar filtros', 'sec') : ''}${salva ? (mudou ? bt('salvarTabela', 'Salvar alterações') : '') + bt('renomearTabela', 'Renomear', 'sec') + bt('excluirTabela', 'Excluir tabela', 'sec') : mudou ? bt('novaTabela', 'Salvar como tabela') : ''}${admin() ? bt('exportarGrade', 'Exportar Excel', 'sec') : ''}${bt('recarregar', 'Atualizar', 'sec')}`;
 }
 function desenharGrade(forcar) {
-  if (F || C) return;
+  if (F || C || cel) return;
   if (!P.contrato) {
     const l = document.getElementById('lista'); if (!l) return;
     const chave = JSON.stringify([L?.locais, falha]); if (!forcar && desenhado === chave && l.innerHTML) return; desenhado = chave;
@@ -331,13 +331,55 @@ app.addEventListener('input', (e) => {
   if (entradaGrade(t)) return;
   if (t.id === 'busca' || t.id === 'situacao') { filtro[t.id] = t.value; clearTimeout(relogio); relogio = setTimeout(() => { pag = [0]; atualizar(); }, 300); } else if (F && t.name) { erro = ''; sujo = true; app.querySelector('form>.alerta')?.remove(); if (ehLocal(t.name)) { escolherLocal(F, t.name, t.value); if (t.name !== 'numero') desenhar(false); } else { aplicar(F, t); if (t.name === 'vinculo') desenhar(false); } } else if (t.name === 'motivo') motivo = t.value;
 });
-app.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-l]'); if (tr && !e.target.closest('button,input,a')) tr.querySelector('.g-abrir')?.click(); });
+// ---------- Planilha: dois cliques numa célula para editar ----------
+const linhaDe_ = (td) => P.linhas.find((x) => x.id === td.closest('tr[data-l]')?.dataset.l);
+function abrirCelula(td) {
+  const l = linhaDe_(td), k = td.dataset.k; if (!l || !k) return;
+  if (!G.EDITAVEL[k]) return td.closest('tr').querySelector('.g-abrir')?.click();
+  const campo = G.EDITAVEL[k], ops = G.opcoesDe(k), atual = String(l.dados?.[campo] ?? '');
+  if (cel) return;
+  if (l.situacao === 'analise') return avisar('Este cadastro tem uma alteração pendente. Aprove ou recuse ela antes, abrindo o cadastro.');
+  if (k === 'unidades' && l.dados?.vinculo !== '5') return avisar('Unidades só vale quando a relação é “Responsável por várias unidades”.');
+  cel = { l, k, campo, atual, td, html: td.innerHTML, salvando: false };
+  td.classList.add('editando');
+  td.innerHTML = ops
+    ? `<select class="g-edit" aria-label="Editar ${esc(G.nomeDe(k))}">${(ops.includes(atual) ? ops : [atual, ...ops]).map((o) => `<option${o === atual ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+    : `<input class="g-edit" aria-label="Editar ${esc(G.nomeDe(k))}" value="${esc(atual)}" maxlength="200" autocomplete="off">`;
+  const el = td.querySelector('.g-edit'); el.focus(); if (!ops) el.select();
+}
+function fecharCelula(c, texto) { if (cel === c) cel = null; c.td.classList.remove('editando'); if (texto !== undefined) c.td.innerHTML = c.html; }
+async function salvarCelula() {
+  const c = cel; if (!c || c.salvando) return;
+  const el = c.td.querySelector('.g-edit'); if (!el) return;
+  let v = el.value.replace(/\s+/g, ' ').trim(); if (c.campo === 'nasc' || c.campo === 'desde') v = mascaraData(v);
+  if (v === c.atual.trim()) return fecharCelula(c, '');
+  c.salvando = true;
+  try {
+    if (c.l.assinado && G.DO_TERMO.includes(c.campo) && (await confirmar('Mudar este dado do termo?', `${G.nomeDe(c.k)} faz parte do termo assinado. Ao mudar, a assinatura deste cadastro deixa de valer e o cadastrista precisa colher de novo.`, 'Mudar e apagar assinatura', 'Cancelar')) !== true) return fecharCelula(c, '');
+    const d = { ...c.l.dados, [c.campo]: v };
+    if (c.campo === 'numero') d.rua = G.bruto(c.l, 'rua') + ', ' + v;
+    const r = await api.mudar('PUT', 'cadastros/' + c.l.id, { versao: c.l.versao, dados: d });
+    const i = P.linhas.findIndex((x) => x.id === c.l.id);
+    if (i >= 0) P.linhas[i] = { ...c.l, ...Object.fromEntries(['situacao', 'motivo', 'versao', 'nome', 'rua', 'bairro', 'alterado_em', 'dados', 'gps', 'assinado'].filter((k) => k in r).map((k) => [k, r[k]])) };
+    cel = null; avisar(r.versao === c.l.versao ? 'Nada foi alterado' : c.l.assinado && !r.assinado ? 'Salvo. A assinatura deste cadastro foi apagada.' : 'Salvo'); preencherGrade(true);
+  } catch (e) {
+    if (e.codigo === 'versao_antiga') { fecharCelula(c, ''); avisar('Outra pessoa mexeu neste cadastro. A planilha foi atualizada, tente de novo.'); desenhado = ''; await atualizar(); return; }
+    c.salvando = false; avisar(e.message); const x = c.td.querySelector('.g-edit'); if (x && cel === c) x.focus();
+  }
+}
+app.addEventListener('dblclick', (e) => { const td = e.target.closest('table.grade td[data-k]'); if (td && !e.target.closest('button,input,select,a') && aba === 'planilha' && !F && !C) { getSelection()?.removeAllRanges(); abrirCelula(td); } });
+app.addEventListener('keydown', (e) => {
+  if (!cel || !e.target.classList?.contains('g-edit')) return;
+  if (e.key === 'Enter') { e.preventDefault(); salvarCelula(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!cel.salvando) fecharCelula(cel, ''); }
+});
+app.addEventListener('focusout', (e) => { if (cel && e.target.classList?.contains('g-edit') && !cel.salvando && !e.relatedTarget?.closest?.('.g-edit')) setTimeout(() => { if (cel && !cel.salvando && !document.querySelector('dialog[open]')) salvarCelula(); }, 0); });
+app.addEventListener('change', (e) => { if (cel && e.target.classList?.contains('g-edit') && e.target.tagName === 'SELECT') salvarCelula(); });
 app.addEventListener('change', async (e) => {
   const id = e.target.dataset.cargo; if (!id) return; const cargo = e.target.value, p = pessoa(id);
   try { if (p.cargo === 'cadastrista' && !(await confirmar('Trocar o cargo?', `${p.nome} passa a ser ${CARGOS[cargo].toLowerCase()} e usa o painel, não mais o app de campo.` + semDono(p), 'Trocar'))) { desenhado = ''; return trocarLista(true); } await acesso(id, { cargo }, 'Cargo alterado. A pessoa precisa entrar de novo.'); }
   catch (x) { avisar(x.message); desenhado = ''; await atualizar(); }
 });
-const renovar = () => { if (S && !document.hidden && !C && !F && !maisIndo && !mexendo && aba !== 'locais' && !(aba === 'planilha' && P.linhas.length > 3000) && !(L?.cadastros?.length > 500) && !document.querySelector('dialog[open]')) atualizar(); };
+const renovar = () => { if (S && !document.hidden && !C && !F && !maisIndo && !mexendo && !cel && aba !== 'locais' && !(aba === 'planilha' && P.linhas.length > 3000) && !(L?.cadastros?.length > 500) && !document.querySelector('dialog[open]')) atualizar(); };
 let ajuste; addEventListener('resize', () => { clearTimeout(ajuste); ajuste = setTimeout(() => trocarLista(true), 120); });
 addEventListener('beforeunload', (e) => { if (sujo) e.preventDefault(); });
 ligarVoltar(() => S && (F || C || mexendo || adicionando || caminho.length || (aba === 'planilha' && P.contrato)), () => { app.querySelector('main .linha>.bola[data-a]')?.click(); });

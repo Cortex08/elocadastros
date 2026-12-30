@@ -45,3 +45,7 @@ table.grade{border-collapse:separate;border-spacing:0;table-layout:fixed;width:m
 .g-marca{display:flex;align-items:center;gap:10px;min-height:44px;font-size:.9375rem}
 .g-marca input{width:20px;height:20px;min-height:0;flex:none}
 @media (max-width:800px){.g-ferr .escolher{flex:1 1 140px}.g-folha .g-lista{grid-template-columns:1fr}}
+
+.grade td.g-ed{cursor:cell}
+.grade td.editando{padding:0 4px;overflow:visible;background:#f3f8ff}
+.grade .g-edit{width:100%;height:34px;margin:0;border:2px solid var(--azul);border-radius:8px;padding:0 8px;font:inherit;font-size:.875rem;background:#fff;min-height:0;box-sizing:border-box}

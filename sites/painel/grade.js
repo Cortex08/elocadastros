@@ -1,6 +1,6 @@
 // Planilha interna de um contrato: colunas, busca, filtros, ordem, totais e tabelas salvas.
 // Aqui só ficam as contas e o desenho; quem chama o servidor e guarda o estado é o painel.js.
-import { esc, mostrar, dia, SITUACAO, ico, camada, segurar, alerta, focarCampo } from './comum.js';
+import { esc, mostrar, dia, SITUACAO, ico, camada, segurar, alerta, focarCampo, ETAPAS } from './comum.js';
 
 // [chave, título, tipo (n número, t texto, d data, s situação, b sim/não), largura em px]
 export const COLUNAS = [
@@ -117,11 +117,17 @@ export function cabecalho(v) {
   return `<tr>${v.cols.map((k) => `<th scope="col" class="${ehNum(k) ? 'n' : ''}" aria-sort="${ok === k ? (dir === 1 ? 'ascending' : 'descending') : 'none'}"><button type="button" data-a="ordenar" data-v="${k}">${esc(nomeDe(k))}<span class="seta" aria-hidden="true">${ok === k ? (dir === 1 ? '▲' : '▼') : ''}</span></button></th>`).join('')}</tr>
 <tr class="g-filtros">${v.cols.map((k) => `<th class="${ehNum(k) ? 'n' : ''}"><input data-gc="${k}" aria-label="Filtrar ${esc(nomeDe(k))}" placeholder="${ehNum(k) ? '>2, 1 a 5' : 'filtrar'}" value="${esc(v.f.cols[k] || '')}" autocomplete="off"></th>`).join('')}</tr>`;
 }
+// Colunas que se editam com dois cliques na célula: coluna -> campo em dados. As outras abrem o cadastro.
+export const EDITAVEL = { nome: 'nome', cpf: 'cpf', rg: 'rg', nasc: 'nasc', tel: 'tel', email: 'email', endresp: 'endresp', casa: 'numero', qtd: 'qtd', tipo: 'tipo', ocup: 'ocup', unidades: 'unidades', familias: 'familias', desde: 'desde', protocolo: 'protocolo', hid: 'hid', agua: 'agua', esgoto: 'esgoto' };
+const LISTAS = Object.fromEntries(ETAPAS.flatMap((e) => e[1]).filter((c) => Array.isArray(c[2])).map((c) => [c[0], c[2]]));
+export const opcoesDe = (k) => LISTAS[EDITAVEL[k]] || null;
+// Campos que entram no termo assinado (o número da casa muda a rua): mudar um deles apaga a assinatura
+export const DO_TERMO = ['nome', 'cpf', 'rg', 'tel', 'email', 'numero', 'protocolo', 'desde', 'unidades', 'familias', 'endresp'];
 const celula = (l, k) => {
   const t = esc(texto(l, k));
-  if (k === 'numero') return `<td class="n"><button type="button" class="g-abrir" data-a="abrir" data-v="${esc(l.id)}">${t}</button></td>`;
-  if (k === 'situacao') return `<td><span class="chip ${esc(l.situacao)}">${t}</span></td>`;
-  return `<td class="${ehNum(k) ? 'n' : ''}" title="${t}">${t}</td>`;
+  if (k === 'numero') return `<td class="n" data-k="numero"><button type="button" class="g-abrir" data-a="abrir" data-v="${esc(l.id)}">${t}</button></td>`;
+  if (k === 'situacao') return `<td data-k="situacao"><span class="chip ${esc(l.situacao)}">${t}</span></td>`;
+  return `<td class="${ehNum(k) ? 'n' : ''}${EDITAVEL[k] ? ' g-ed' : ''}" data-k="${k}" title="${t}">${t}</td>`;
 };
 export function corpo(vis, cols, ate, vazio) {
   if (!vis.length) return `<tr><td colspan="${cols.length}" class="g-vazio">${esc(vazio)}</td></tr>`;
