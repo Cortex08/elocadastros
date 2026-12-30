@@ -10,25 +10,36 @@
     '.atz-c span{flex:1}.atz-c button{border:0;border-radius:999px;padding:10px 16px;font:700 14px sans-serif;background:#fff;color:#0b63e5}.atz-c .x{background:transparent;color:#fff;padding:10px 6px}';
   document.head.appendChild(css);
   const fechar = () => { if (aviso) { aviso.remove(); aviso = null; } };
+  const mostrarDica = () => { try { const d = document.createElement('div'); d.className = 'atz-c'; d.style.bottom = '84px'; d.innerHTML = '<span></span><button type="button" class="x">✕</button>'; d.querySelector('span').textContent = 'Quando o download terminar, toque no arquivo. Se o Android pedir, permita instalar apps deste navegador.'; d.querySelector('.x').onclick = () => d.remove(); document.body.appendChild(d); setTimeout(() => d.remove(), 15000); } catch (e) { /* só uma dica */ } };
   function mostrar(texto, baixar) {
     fechar(); aviso = document.createElement('div'); aviso.className = 'atz-c'; aviso.setAttribute('role', 'status');
     aviso.innerHTML = '<span></span>' + (baixar ? '<button type="button" class="ir">Atualizar agora</button>' : '') + '<button type="button" class="x" aria-label="Fechar">✕</button>';
     aviso.querySelector('span').textContent = texto;
     aviso.querySelector('.x').onclick = fechar;
-    const ir = aviso.querySelector('.ir'); if (ir) ir.onclick = () => { window.location.href = BAIXAR; };
+    const ir = aviso.querySelector('.ir'); if (ir) ir.onclick = () => { mostrarDica(); window.location.href = BAIXAR; };
     document.body.appendChild(aviso);
     if (!baixar) setTimeout(fechar, 5000);
+  }
+  // O arquivo versao.json do release não tem o limite de consultas da API do GitHub (que é por internet e estoura com a equipe toda no mesmo wifi)
+  async function versaoNova() {
+    const http = C.Plugins && C.Plugins.CapacitorHttp ? C.Plugins.CapacitorHttp : C.registerPlugin('CapacitorHttp');
+    try {
+      const r = await http.get({ url: 'https://github.com/' + REPO + '/releases/download/apk-atual/versao.json?t=' + Date.now(), connectTimeout: 10000, readTimeout: 15000 });
+      const d = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+      if (r.status === 200 && d && d.n) return Number(d.n);
+    } catch (e) { /* tenta pela API */ }
+    const r = await fetch('https://api.github.com/repos/' + REPO + '/releases/tags/apk-atual', { cache: 'no-store' });
+    if (!r.ok) throw new Error('http');
+    return Number(((await r.json()).name || '').match(/v(\d+)/)?.[1] || 0);
   }
   async function conferir(aMao) {
     if (!aMao && Date.now() - ultima < 30 * 60000) return; ultima = Date.now();
     try {
       if (!minha) minha = (await (await fetch('/versao.json', { cache: 'no-store' })).json()).n || 0;
-      const r = await fetch('https://api.github.com/repos/' + REPO + '/releases/tags/apk-atual', { cache: 'no-store' });
-      if (!r.ok) throw new Error('http');
-      const n = Number(((await r.json()).name || '').match(/v(\d+)/)?.[1] || 0);
+      const n = await versaoNova();
       if (n > minha) mostrar('Tem versão nova do app (v' + n + '). Você está na v' + minha + '.', true);
       else if (aMao) mostrar('Seu app está atualizado (v' + minha + ').', false);
-    } catch (e) { if (aMao) mostrar('Não deu para verificar agora. Confira a internet.', false); }
+    } catch (e) { if (aMao) mostrar('Não deu para verificar agora. Confira a internet e tente de novo daqui a pouco.', false); }
   }
   function ligar() {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'atz-b'; b.textContent = '↻'; b.setAttribute('aria-label', 'Verificar atualização do app');
