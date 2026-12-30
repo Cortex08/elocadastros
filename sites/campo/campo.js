@@ -6,7 +6,7 @@ import { mapaDoImovel } from './mapa.js';
 const app = document.getElementById('app');
 const ler = (k, p = null) => { try { return JSON.parse(localStorage.getItem('campo.' + k)) ?? p; } catch { return p; } };
 const gravar = (k, v) => { try { if (v == null) localStorage.removeItem('campo.' + k); else localStorage.setItem('campo.' + k, JSON.stringify(v)); return true; } catch { return false; } };
-let S = ler('sessao'), aba = 'cadastro', C = null, F = null, primeiro = false, erro = '', matricula = '', L = null, falhaLista = '', filtro = { busca: '', situacao: '' }, vez = 0, enviando = false, relogio, pag = [0], vistos = 0, parte = 0, ultimo = '', ver = 'dia', N = null, abrindo = 0;
+let S = ler('sessao'), aba = 'cadastro', C = null, F = null, primeiro = false, erro = '', matricula = '', L = null, falhaLista = '', filtro = { busca: '', situacao: '', escopo: '' }, vez = 0, enviando = false, relogio, pag = [0], vistos = 0, parte = 0, ultimo = '', ver = 'dia', N = null, abrindo = 0;
 const GRUPOS = [[0], [1], [2], [3, 4]], FIM = 5, CONFERE = 4, TODAS = [0, 1, 2, 3, 4]; // telas: 4 de perguntas (a de água tem a localização), depois conferência e assinatura
 const telaDo = (campo) => (campo === 'gps' ? 2 : campo === 'assinatura' ? FIM : GRUPOS.findIndex((g) => g.includes(etapaDo(campo))));
 const DO_TERMO = 'nome cpf rg tel email rua bairro cidade cep protocolo vinculo desde unidades familias endresp docs outro'.split(' ');
@@ -94,15 +94,15 @@ function renovar() { if (!S || F || C || document.querySelector('dialog[open]'))
 async function atualizar() { buscarLocais(); await carregar(); renovar(); }
 
 // ---------- Telas ----------
-const cartao = (c) => `<button type="button" class="cartao item linha" data-a="abrir" data-v="${c.id}"><span class="cresce"><b>${esc(c.nome)}</b><small>Nº ${c.numero} · ${esc(c.rua)}</small></span>${chip(c.situacao)}</button>`;
+const cartao = (c) => `<button type="button" class="cartao item linha" data-a="abrir" data-v="${c.id}"><span class="cresce"><b>${esc(c.nome)}</b><small>Nº ${c.numero} · ${esc(c.rua)}${aba === 'consulta' && filtro.escopo ? ' · ' + esc(c.cadastrista) : ''}</small></span>${chip(c.situacao)}</button>`;
 const naFila = () => fila().map((x) => `<button type="button" class="cartao item linha" data-a="daFila" data-v="${x.id}"><span class="cresce"><b>${esc(x.dados.nome)}</b><small>${esc(x.erro || (x.edita ? 'Alteração: vai sozinha' : 'Vai sozinho') + ' quando houver internet')}</small></span><span class="chip ${x.erro ? 'corrigir' : 'fila'}">${x.erro ? 'Corrigir' : 'Na fila'}</span></button>`);
 const paradas = () => edicoes().map((f) => `<button type="button" class="cartao item linha" data-a="retomar" data-v="${f.edita || f.id}"><span class="cresce"><b>${esc(f.dados.nome)}</b><small>Correção pela metade, etapa ${f.n + 1} de ${FIM + 1}</small></span><span class="chip fila">Continuar</span></button>`);
 const vazio = (t) => `<p class="vazio">${t}</p>`;
 const TELAS = {
   cadastro() { const r = rascunho(); return inicio({ onde: onde.botao(), usuario: S.usuario, ver, N, fila: fila(), etapa: r && Math.min(r.n, FIM) + 1, total: FIM + 1 }); },
-  consulta: () => `${topo('Seus cadastros', 'Toque em um cadastro para ver ou alterar')}<div class="filtros"><input id="busca" type="search" aria-label="Buscar cadastro" placeholder="Nome, CPF, rua…" value="${esc(filtro.busca)}">${escolha('situacao', 'Situação', [['', 'Todas'], ['analise', 'Em análise'], ['corrigir', 'Corrigir'], ['aprovado', 'Aprovado']], filtro.situacao, { atr: 'id="situacao"' })}</div><div id="lista" class="bloco"></div>`,
+  consulta: () => `${topo(filtro.escopo ? 'Todos os cadastros' : 'Seus cadastros', filtro.escopo ? 'Só para consultar. Alterar, só os seus' : 'Toque em um cadastro para ver ou alterar')}<div class="filtros">${escolha('escopo', 'Mostrar', [['', 'Só os meus'], ['todos', 'Todos da equipe']], filtro.escopo, { atr: 'id="escopo"' })}<input id="busca" type="search" aria-label="Buscar cadastro" placeholder="Nome, CPF, rua…" value="${esc(filtro.busca)}">${escolha('situacao', 'Situação', [['', 'Todas'], ['analise', 'Em análise'], ['corrigir', 'Corrigir'], ['aprovado', 'Aprovado']], filtro.situacao, { atr: 'id="situacao"' })}</div><div id="lista" class="bloco"></div>`,
   perfil: () => `<div class="linha"><div class="bola">${esc(iniciais(S.usuario.nome))}</div><div class="cresce"><h1 tabindex="-1">${esc(S.usuario.nome)}</h1><p class="muted">Matrícula ${esc(S.usuario.matricula)}</p></div><span class="chip">Cadastrista</span></div>
-    <section class="cartao bloco"><h2>Seu acesso</h2><p class="muted">Você faz cadastros novos e vê e altera apenas os seus. Quem aprova é o controlador, no painel.</p></section>
+    <section class="cartao bloco"><h2>Seu acesso</h2><p class="muted">Você faz cadastros novos e altera apenas os seus. Em Consulta, também pode ver os cadastros da equipe, só para ler. Quem aprova é o controlador, no painel.</p></section>
     <section class="cartao bloco"><h2>Neste aparelho</h2><p class="muted">${fila().length ? `${fila().length} cadastro(s) esperando envio.` : 'Tudo enviado.'}${rascunho() || edicoes().length ? ' Há cadastro pela metade.' : ''} ${navigator.onLine ? 'Conectado.' : 'Sem internet.'}</p>${deOutros() ? `<p class="muted">De outra pessoa: ${deOutros()} esperando envio.</p>${bt('assumir', 'Enviar no meu nome', 'sec')}` : ''}</section><div class="acoes">${bt('senha', 'Trocar senha', 'sec')}${bt('sair', 'Sair da conta', 'sec')}</div>`,
 };
 function listar() {
@@ -113,7 +113,7 @@ function listar() {
   while (pag.length > 1 && pag.at(-1) >= itens.length) pag.pop();
   vistos = caber(l, itens, pag.at(-1), L?.tem_mais, undefined, ruim);
 }
-const detalhe = () => `${topo(esc(C.nome), `Nº ${C.numero} · ${dia(C.feito_em || C.criado_em)}`, 'fechar')}${faixa(C)}${motivo(C)}${pendente(C, false)}${C.pendente ? bt('cancelarPedido', 'Cancelar o pedido de alteração', 'sec') : ''}${bt('editar', ler(`edicao.${uid()}.${C.id}`)?.versao === C.versao ? 'Continuar alteração' : 'Pedir alteração')}${detalhes(C, parte)}`;
+const detalhe = () => C.de_outro ? `${topo(esc(C.nome), `Nº ${C.numero} · ${dia(C.feito_em || C.criado_em)}`, 'fechar')}<div class="linha">${chip(C.situacao)}<span class="chip ${C.assinado ? 'aprovado' : 'fila'}">${C.assinado ? 'Assinado' : 'Sem assinatura'}</span></div><p class="muted">Cadastro de ${esc(C.cadastrista)}. Só para consulta: CPF, telefone e outros dados pessoais ficam ocultos.</p>${detalhes(C, parte)}` : `${topo(esc(C.nome), `Nº ${C.numero} · ${dia(C.feito_em || C.criado_em)}`, 'fechar')}${faixa(C)}${motivo(C)}${pendente(C, false)}${C.pendente ? bt('cancelarPedido', 'Cancelar o pedido de alteração', 'sec') : ''}${bt('editar', ler(`edicao.${uid()}.${C.id}`)?.versao === C.versao ? 'Continuar alteração' : 'Pedir alteração')}${detalhes(C, parte)}`;
 const TERMO = `<p>O responsável declara, sob as penas da lei, a relação com o imóvel informada neste cadastro.</p><p>Declara estar ciente de que, caso deixe de ser responsável pelo pagamento das contas de consumo de água e/ou esgoto do(s) imóvel(is), deverá entrar em contato com a Sabesp para solicitar o encerramento da relação contratual, sob pena de se manter responsável pelos débitos caso não avise.</p><p>Declara que recebeu o contrato de adesão nesta data e está ciente da obrigatoriedade de manter o cadastro atualizado conforme Cláusula Quinta – Deveres do Usuário - item 5.1.5 “Informar corretamente e manter sempre atualizados os dados cadastrais”.</p>`;
 // Rascunho: precisa da aprovação da Sabesp antes do uso real
 const USO = `<p><b>Uso dos seus dados (LGPD, Lei 13.709/2018)</b></p><p>Neste cadastro ficam seu nome, documentos, contato, nascimento, número de moradores, a situação da água e do esgoto, a localização do imóvel no mapa e sua assinatura. Eles servem para o cadastro de clientes da Sabesp e para o contrato deste imóvel, e são vistos só pela equipe do cadastro e pela Sabesp. Você pode pedir à Sabesp para ver, corrigir ou excluir seus dados.</p>`;
@@ -167,7 +167,7 @@ const sairF = () => { F = null; erro = ''; segurar(); desenhar(); atualizar(); }
 async function juntarVersao() { const c = await api.ler('cadastros/' + F.edita), j = juntar(F.dados, F.antes, c.dados); Object.assign(F, { dados: abrirLocal(j.dados), antes: { ...c.dados }, versao: c.versao, assinado: c.assinado, pedido: uuid(), n: 0, mexeu: true }); if (!F.gps) F.gps = c.gps; guardarRascunho(); erro = j.texto; desenhar(); }
 ligar(app, {
   primeiro() { matricula = app.querySelector('[name=matricula]').value; primeiro = !primeiro; erro = ''; desenhar(); },
-  aba(v) { abrindo++; aba = v; ver = 'dia'; C = null; erro = ''; filtro = { busca: '', situacao: '' }; L = null; pag = [0]; desenhar(); atualizar(); },
+  aba(v) { abrindo++; aba = v; ver = 'dia'; C = null; erro = ''; filtro = { busca: '', situacao: '', escopo: '' }; L = null; pag = [0]; desenhar(); atualizar(); },
   feitos() { trocarVer(ver === 'dia' ? 'mes' : 'dia'); },
   verCorrigir() { trocarVer('corrigir'); },
   novo() {
@@ -286,7 +286,7 @@ ligar(app, {
 }, falhar);
 app.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.id === 'busca' || t.id === 'situacao') { filtro[t.id] = t.value; clearTimeout(relogio); relogio = setTimeout(async () => { pag = [0]; await carregar(); listar(); }, 300); }
+  if (t.id === 'busca' || t.id === 'situacao' || t.id === 'escopo') { filtro[t.id] = t.value; if (t.id === 'escopo') desenhar(false); clearTimeout(relogio); relogio = setTimeout(async () => { pag = [0]; await carregar(); listar(); }, 300); }
   else if (F && t.name) { erro = ''; F.mexeu = true; app.querySelector('form>.alerta:not(.fixa)')?.remove(); if (t.name === 'ok' || t.name === 'contrato') { F[t.name] = t.checked; if (!F.tracos.length) F.termo = chaveTermo(F.dados); } else if (ehLocal(t.name)) { escolherLocal(F.dados, t.name, t.value); if (t.name !== 'numero') desenhar(false); } else { aplicar(F.dados, t); if (t.name === 'vinculo') desenhar(false); } guardarRascunho(); }
 });
 let ajuste; addEventListener('resize', () => { clearTimeout(ajuste); ajuste = setTimeout(listar, 120); });
